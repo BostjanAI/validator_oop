@@ -15,6 +15,8 @@ Format temelji na [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **control/** `control_column_one_reserved_rule` - Stolpec `Kontrola 1` je rezerviran za `zaklenipolja` in `aliObstajaPogoj`; druga kontrola v njem javi `CTRL_COL1_RESERVED` (ostale kontrole morajo biti v `Kontrola 2` ali naprej) *(26. 10. 2026, ~1 h)*
 
 ### Changed
+- **field/** `formula_syntax` - Pri `formula` / `formula0` / `formula1` je operator tik pred sklicem na celico brez `$` v narekovajih napaka `FORMULA_OPERATOR_MISSING_DOLLAR` (npr. `"*"&C192` namesto `"*$"&C192`); preveri se besedilo Excelove formule, ne izračunan rezultat celice *(25. 11. 2026, ~45 min)*
+- **field/** `data_object_compatibility` - Pri tipu podatka `izracun` mora biti Tip objekta `formula`, `formula0` ali `formula1`; sicer napaka `OBJECT_TYPE_MISMATCH` *(24. 11. 2026, ~20 min)*
 - **control/** `kontrola_interval_advanced_rule`, `navodilo_interval_kontrolainterval_required_rule` - Navodilo z oklepajem, ki se začne z `info` (`(info)`, `(info.)`, `(info 3.0 - 5.5)`), se pri `kontrolainterval` ne preverja in kontrole ne zahteva *(19. 11. 2026, ~30 min)*
 - **control/** `control_column_one_reserved_rule` - V stolpcu `Kontrola 1` so poleg `zaklenipolja` in `aliObstajaPogoj` dovoljene tudi `aliPravaVlogaKoda`, `kontrolaUstreznostiMonolita` in `kontrolaVeljavnostiMonolita` *(19. 11. 2026, ~15 min)*
 - **relational/** `mass_owner_rule` - Ključi `razt1`, `razt2`, `razt_6` se pri iskanju lastnika mase ne krajšajo na `razt`; primerja se celoten ključ s številko. `EtOH1` se še naprej ujema po bazi `EtOH` *(13. 11. 2026, ~45 min)*

@@ -38,6 +38,11 @@ from validator_oop.utils import (
 
 # Additional local constants not in core/constants.py
 FORMULA_OBJECT_TYPES: frozenset[str] = frozenset({"formula", "formula0", "formula1"})
+# Operator na koncu narekovaja, takoj za njim & in celica, brez $ pred sklicem.
+# Napačno: "*"&C192    Pravilno: "*$"&C192  (ali "*"&"$"&C192).
+_FORMULA_OPERATOR_MISSING_DOLLAR_RE = re.compile(
+    r'"([^"]*?)([+\-*/])"\s*&\s*([A-Za-z]+\$?\d+)'
+)
 # masa1, masa_2, … niso veljavni tipi; številka sodi v Ključ preverjanja.
 _MASA_NUMBERED_TIP_RE = re.compile(r"^masa[\s_\-.]?\d+$")
 # Zavihek recepture: monolit1, monolit2, ... (brez presledkov, številka obvezna).
@@ -640,14 +645,17 @@ class FormulaSyntaxRule(RowRule):
     """Validate syntax of formula objects."""
 
     name = "formula_syntax"
-    description = "Formulska polja morajo začeti z '=' in vsebovati sklice, brez zapisa '&$'."
+    description = (
+        "Formulska polja morajo začeti z '=' in vsebovati sklice, brez zapisa '&$' "
+        "in z znakom $ v narekovajih pred sklicem na celico za operatorjem."
+    )
 
     def evaluate(self, row: Mapping[str, object], context: RuleContext) -> Iterable:
         tip_obj = norm_text(coerce_str(row.get("Tip objekta", "")))
         if tip_obj not in FORMULA_OBJECT_TYPES:
             return []
 
-        value = coerce_str(row.get("Vrednost", ""))
+        value = _formula_syntax_text(row, context)
         errors = []
 
         if not value.startswith("="):
@@ -680,8 +688,66 @@ class FormulaSyntaxRule(RowRule):
                     code="FORMULA_AMPERSAND_DOLLAR",
                 )
             )
+        operator_errors = _formula_operator_missing_dollar(value)
+        if operator_errors:
+            errors.append(
+                self.build_error(
+                    "To ni pravilen zapis formule. "
+                    f"Najdeno: {operator_errors}. "
+                    "Pred sklicem na celico mora biti znak $ v narekovajih "
+                    '(npr. "*$"&C192 namesto "*"&C192).',
+                    context=context,
+                    column="Vrednost",
+                    code="FORMULA_OPERATOR_MISSING_DOLLAR",
+                )
+            )
 
         return errors
+
+
+def _formula_syntax_text(row: Mapping[str, object], context: RuleContext) -> str:
+    """Besedilo, ki ga preverja formula_syntax.
+
+    Stolpec ``Vrednost`` iz izračunanih celic je rezultat formule
+    (npr. ``=$324*320-$315*308``). Zapis ``"*"&C320`` je viden samo v
+    Excelovi formuli, zato se ob naloženih formulah uporabi ta.
+    """
+    cached = coerce_str(row.get("Vrednost", ""))
+    shared = context.shared
+    if shared is None or context.row_index is None:
+        return cached
+    parsed = shared.extra.get("parsed_formulas")
+    if not isinstance(parsed, Mapping):
+        return cached
+    sheet_rows = parsed.get(context.sheet)
+    if not sheet_rows:
+        return cached
+    row_offset = shared.extra.get("row_offset", 2)
+    try:
+        index = context.row_index - int(row_offset)
+    except (TypeError, ValueError):
+        return cached
+    if not 0 <= index < len(sheet_rows):
+        return cached
+    formula = coerce_str(sheet_rows[index].get("Vrednost", "")).lstrip()
+    if formula.startswith("="):
+        return formula
+    return cached
+
+
+def _formula_operator_missing_dollar(value: str) -> str:
+    """Vrni napačne in pravilne zapise operatorja pred sklicem na celico.
+
+    ``"*"&C192`` zgradi formulo brez ``$`` pred številko koraka.
+    Pravilen zapis je ``"*$"&C192``.
+    """
+    found: list[str] = []
+    for match in _FORMULA_OPERATOR_MISSING_DOLLAR_RE.finditer(value):
+        prefix, operator, cell = match.group(1), match.group(2), match.group(3)
+        bad = f'"{prefix}{operator}"&{cell}'
+        good = f'"{prefix}{operator}$"&{cell}'
+        found.append(f"{bad} → {good}")
+    return ", ".join(dict.fromkeys(found))
 
 
 @register

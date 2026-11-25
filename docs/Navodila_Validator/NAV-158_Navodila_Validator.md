@@ -535,6 +535,16 @@ Te napake se nanašajo na vrednosti posameznih polj (stolpcev) v vrsticah recept
 
 ---
 
+#### `FORMULA_OPERATOR_MISSING_DOLLAR` – Operator v formuli nima znaka `$` pred sklicem na korak
+
+**Opis:** Pri vrsticah s tipom objekta `formula`, `formula0` ali `formula1` je v stolpcu `Vrednost` aritmetični operator (`+`, `-`, `*`, `/`) na koncu narekovaja, takoj za njim pa sklic na celico brez znaka `$`.
+
+**Vzrok:** Zapis `"*"&C192` zgradi formulo `*192` namesto `*$192`. Znak `$` mora biti v narekovajih, da stoji pred številko koraka iz celice.
+
+**Rešitev:** V narekovaj za operator dodajte `$`. Namesto `="=$"&C196&"*"&C192&"-$"&C187&"*"&C192` zapišite `="=$"&C196&"*$"&C192&"-$"&C187&"*$"&C192`. Enakovreden je tudi zapis `"*"&"$"&C192`.
+
+---
+
 #### `FORMULA_NO_REFERENCE` – Formula nima sklica na korake
 
 **Opis:** Formula v stolpcu `Vrednost` ne vsebuje znaka `$` (sklica na korak).

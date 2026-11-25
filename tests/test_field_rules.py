@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from validator_oop.core.shared_context import SharedContextBuilder
+from validator_oop.core.shared_context import SharedContext, SharedContextBuilder
 from validator_oop.rules.builtin.field import (
     CheckboxLabelaRule,
     CommaNumberRule,
@@ -619,6 +619,40 @@ class TestDataObjectCompatibilityRule:
         assert len(mismatch_errors) == 1
         assert "ne sme biti 'formula', 'formula0' ali 'formula1'" in mismatch_errors[0].message
 
+    @pytest.mark.parametrize("tip_objekta", ["formula", "formula0", "formula1"])
+    def test_izracun_allows_formula_object_types(
+        self,
+        rule: DataObjectCompatibilityRule,
+        tip_objekta: str,
+    ) -> None:
+        """Tip podatka 'izracun' sme imeti Tip objekta formula, formula0 ali formula1."""
+        rows = [
+            {"Tip objekta": tip_objekta, "Tip podatka": "izracun"},
+        ]
+
+        errors = rule.run(rows, sheet_name="Sheet1", row_offset=2)
+
+        mismatch_errors = [e for e in errors if e.code == "OBJECT_TYPE_MISMATCH"]
+        assert len(mismatch_errors) == 0
+
+    @pytest.mark.parametrize("tip_objekta", ["edit", "checkbox", "klictehtnice1"])
+    def test_izracun_rejects_non_formula_object_types(
+        self,
+        rule: DataObjectCompatibilityRule,
+        tip_objekta: str,
+    ) -> None:
+        """Tip podatka 'izracun' ne sme imeti tipa objekta zunaj formula/formula0/formula1."""
+        rows = [
+            {"Tip objekta": tip_objekta, "Tip podatka": "izracun"},
+        ]
+
+        errors = rule.run(rows, sheet_name="Sheet1", row_offset=2)
+
+        mismatch_errors = [e for e in errors if e.code == "OBJECT_TYPE_MISMATCH"]
+        assert len(mismatch_errors) == 1
+        assert "formula" in mismatch_errors[0].message
+        assert tip_objekta in mismatch_errors[0].message
+
 
 class TestLabelRequirementsRule:
     """Tests for LabelRequirementsRule."""
@@ -1010,6 +1044,112 @@ class TestFormulaSyntaxRule:
         errors = rule.run(rows, sheet_name="Sheet1", row_offset=2)
 
         assert [e for e in errors if e.code == "FORMULA_AMPERSAND_DOLLAR"] == []
+        assert [e for e in errors if e.code == "FORMULA_OPERATOR_MISSING_DOLLAR"] == []
+
+    def test_formula_operator_without_dollar_before_cell_is_error(
+        self, rule: FormulaSyntaxRule
+    ) -> None:
+        """Operator v narekovajih tik pred celico mora imeti $ (npr. \"*$\"&C192)."""
+        rows = [
+            {
+                "Tip objekta": "formula",
+                "Vrednost": '="=$"&C196&"*"&C192&"-$"&C187&"*"&C192',
+            },
+        ]
+
+        errors = rule.run(rows, sheet_name="Sheet1", row_offset=2)
+
+        operator_errors = [e for e in errors if e.code == "FORMULA_OPERATOR_MISSING_DOLLAR"]
+        assert len(operator_errors) == 1
+        assert operator_errors[0].column == "Vrednost"
+        assert '"*"&C192 → "*$"&C192' in operator_errors[0].message
+
+    def test_formula_operator_with_dollar_before_cell_is_allowed(
+        self, rule: FormulaSyntaxRule
+    ) -> None:
+        """Pravilen zapis \"*$\"&C… in \"*\"&\"$\"&C… ni napaka."""
+        rows = [
+            {
+                "Tip objekta": "formula",
+                "Vrednost": '="=$"&C196&"*$"&C192&"-$"&C187&"*$"&C192',
+            },
+            {
+                "Tip objekta": "formula0",
+                "Vrednost": '="=($"&C113&"-"&"$"&C108&")/($"&C108&"-$"&C89&")"',
+            },
+            {
+                "Tip objekta": "formula1",
+                "Vrednost": '="=$"&C196&"*"&"$"&C192',
+            },
+        ]
+
+        errors = rule.run(rows, sheet_name="Sheet1", row_offset=2)
+
+        assert [e for e in errors if e.code == "FORMULA_OPERATOR_MISSING_DOLLAR"] == []
+
+    @pytest.mark.parametrize("operator", ["+", "-", "*", "/"])
+    def test_formula_each_operator_requires_dollar(
+        self, rule: FormulaSyntaxRule, operator: str
+    ) -> None:
+        """Vsak aritmetični operator pred celico zahteva $ v narekovajih."""
+        rows = [
+            {
+                "Tip objekta": "formula",
+                "Vrednost": f'="=$"&C10&"{operator}"&C11',
+            },
+        ]
+
+        errors = rule.run(rows, sheet_name="Sheet1", row_offset=2)
+
+        operator_errors = [e for e in errors if e.code == "FORMULA_OPERATOR_MISSING_DOLLAR"]
+        assert len(operator_errors) == 1
+        assert f'"{operator}"&C11 → "{operator}$"&C11' in operator_errors[0].message
+
+    def test_operator_check_reads_excel_formula_not_cached_value(
+        self, rule: FormulaSyntaxRule
+    ) -> None:
+        """Izračunan niz =$324*320-… skrije napačen zapis; preveri se formula celice."""
+        rows = [
+            {"Tip objekta": "naslov", "Vrednost": ""},
+            {"Tip objekta": "formula", "Vrednost": "=$324*320-$315*308"},
+        ]
+        shared = SharedContext()
+        shared.extra["row_offset"] = 2
+        shared.extra["parsed_formulas"] = {
+            "Sheet1": [
+                {"Vrednost": None},
+                {"Vrednost": '="=$"&C324&"*"&C320&"-$"&C315&"*"&C308'},
+            ]
+        }
+        rule.set_shared_context(shared)
+
+        errors = rule.run(rows, sheet_name="Sheet1", row_offset=2)
+
+        operator_errors = [e for e in errors if e.code == "FORMULA_OPERATOR_MISSING_DOLLAR"]
+        assert len(operator_errors) == 1
+        assert operator_errors[0].row_index == 3
+        assert '"*"&C320 → "*$"&C320' in operator_errors[0].message
+        assert '"*"&C308 → "*$"&C308' in operator_errors[0].message
+
+    def test_correct_excel_formula_cached_value_is_allowed(
+        self, rule: FormulaSyntaxRule
+    ) -> None:
+        """Pravilna formula celice ne javi napake, tudi če je v Vrednosti samo rezultat."""
+        rows = [
+            {"Tip objekta": "formula", "Vrednost": "=$324*$320-$315*$308"},
+        ]
+        shared = SharedContext()
+        shared.extra["row_offset"] = 2
+        shared.extra["parsed_formulas"] = {
+            "Sheet1": [
+                {"Vrednost": '="=$"&C324&"*$"&C320&"-$"&C315&"*$"&C308'},
+            ]
+        }
+        rule.set_shared_context(shared)
+
+        errors = rule.run(rows, sheet_name="Sheet1", row_offset=2)
+
+        assert [e for e in errors if "FORMULA" in e.code] == []
 
 
 class TestCommaNumberRule:

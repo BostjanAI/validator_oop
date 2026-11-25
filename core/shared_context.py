@@ -148,6 +148,7 @@ class SharedContextBuilder:
             Populated SharedContext instance.
         """
         ctx = SharedContext()
+        ctx.extra["row_offset"] = self._row_offset
         effective_columns = [c for c in columns if c not in VALIDATION_EXCLUDED_COLUMNS]
         ctx.columns = list(effective_columns)
 

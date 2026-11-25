@@ -92,7 +92,7 @@ STANDARD_TIP_PODATKA: FrozenSet[str] = frozenset({
     "zaposleni",
     "summasa", "masakonec",
     "monomerna", "monolit", "raztopina",
-    "checkbox", "naslov", "crta", "memo", "formula",
+    "checkbox", "naslov", "crta", "memo", "formula", "izracun",
     "repro", "reproodpis",
 })
 
@@ -126,6 +126,7 @@ DATA_OBJECT_MAPPING: Dict[str, FrozenSet[str]] = {
     "crta": frozenset({"crta"}),
     "memo": frozenset({"memo"}),
     "formula": frozenset({"formula", "formula0", "formula1"}),
+    "izracun": frozenset({"formula", "formula0", "formula1"}),
 }
 
 # Tip podatka za posebnosti: v isti vrstici monolit1/monolit2/… → posebnostimon, sicer posebnosti.
@@ -366,6 +367,7 @@ CODE_TRANSLATIONS: Dict[str, str] = {
     "FORMULA_SYNTAX": "Nepravilen zapis formule",
     "FORMULA_NO_REFERENCE": "Formula nima sklica na korake",
     "FORMULA_AMPERSAND_DOLLAR": "Formula vsebuje nedovoljen zapis '&$'",
+    "FORMULA_OPERATOR_MISSING_DOLLAR": "Operator v formuli nima znaka $ pred sklicem na korak",
     "FORMULA_INVALID_REFERENCE": "Formula se sklicuje na neobstoječi korak",
     "FORMULA_STEP_INVALID_TYPE": "Korak, na katerega se formula sklicuje, nima dovoljenega Tip objekta ('edit', 'formula', 'formula0', 'formula1' ali 'klictehtnice1')",
     # --- Field: value ---
