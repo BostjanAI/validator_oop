@@ -114,20 +114,21 @@ def test_control_regression_cases(control_regression_case: dict[str, Any]) -> No
 
 @pytest.mark.smoke
 @pytest.mark.parametrize("slot", CONTROL_SLOTS)
-@pytest.mark.parametrize("control_name", ["kontrolaInterval", "kontrolaIntervala", "kontrolarazlika"])
+@pytest.mark.parametrize("control_name", ["kontrolaInterval", "kontrolaIntervala", "kontrolarazlika", "kontrolamase"])
 def test_navodilo_interval_requirement_is_satisfied_by_any_control_slot(
     slot: int, control_name: str
 ) -> None:
     control_col, _, _ = _control_slot_columns(slot)
     row = {
         "Tip objekta": "edit",
+        "Tip podatka": "masa",
         "Navodilo": "3 - 6",
         control_col: control_name,
     }
     errors = _run_rule(
         NavodiloIntervalKontrolaIntervalRequiredRule(),
         [row],
-        ["Tip objekta", "Navodilo", control_col],
+        ["Tip objekta", "Tip podatka", "Navodilo", control_col],
     )
     assert "CTRL_INTERVAL_REQUIRED" not in [error.code for error in errors]
 

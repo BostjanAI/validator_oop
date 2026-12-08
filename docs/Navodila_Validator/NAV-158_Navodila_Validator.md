@@ -977,13 +977,13 @@ Vrednosti sta lahko Excelovi formuli (npr. `=INDEX(Podatki!...)`).
 
 ---
 
-#### `CTRL_INTERVAL_REQUIRED` – Manjka kontrola `kontrolainterval` ali `kontrolarazlika`
+#### `CTRL_INTERVAL_REQUIRED` – Manjka kontrola `kontrolainterval`, `kontrolarazlika` ali `kontrolamase`
 
-**Opis:** Stolpec `Navodilo` vsebuje numeričen interval (razpon, ±, neenačba), a ni ne `kontrolainterval` ne `kontrolarazlika`.
+**Opis:** Stolpec `Navodilo` vsebuje številski interval (razpon, ±, neenačba), manjka pa ustrezna kontrola.
 
 **Vzrok:** Kontrola ni bila dodana, čeprav navodilo zahteva preverjanje vrednosti.
 
-**Rešitev:** Dodajte `kontrolainterval` s pravilnimi mejami (glejte pravila za izračun v razdelku `CTRL_INTERVAL_P1_BOUND`) ali `kontrolarazlika`.
+**Rešitev:** Dodajte `kontrolainterval` s pravilnimi mejami (glejte razdelek `CTRL_INTERVAL_P1_BOUND`), `kontrolarazlika` ali pri tipu podatka `masa` kontrolo `kontrolamase`.
 
 ---
 
