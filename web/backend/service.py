@@ -194,7 +194,6 @@ class ValidationService:
         recipe_id: int,
         config: ValidationConfigIn,
         output_dir: Path,
-        save_results: bool = False,
     ) -> FileResult:
         """Validira recepturo neposredno iz MES MySQL baze.
 
@@ -203,7 +202,7 @@ class ValidationService:
         SOP/šifranti in auto-fix pri DB viru niso podprti (ni datoteke).
         """
         # Lazy import: db paket je opcijski (MySQL driver ni osnovna odvisnost)
-        from validator_oop.db import DBConfig, MySQLLoader, MySQLReportWriter, load_mapping
+        from validator_oop.db import DBConfig, MySQLLoader, load_mapping
 
         output_dir.mkdir(parents=True, exist_ok=True)
         validator_config = build_config(config)
@@ -217,15 +216,6 @@ class ValidationService:
         engine = ValidatorEngine(rule_engine, ExcelLoader(), logger=logger)
         report = engine.validate_loaded(loaded)
         report_dict = report.to_dict()
-
-        db_run_id: int | None = None
-        if save_results:
-            writer = MySQLReportWriter(db_config, logger_=logger)
-            db_run_id = writer.save(
-                report,
-                recipe_id=recipe_id,
-                config=validator_config,
-            )
 
         counts = {str(k): int(v) for k, v in report_dict.get("counts", {}).items()}
         counts_by_code = {str(k): int(v) for k, v in report_dict.get("counts_by_code", {}).items()}
@@ -252,7 +242,6 @@ class ValidationService:
             counts_by_sheet=counts_by_sheet,
             issues=ui_issues,
             reports=reports,
-            db_run_id=db_run_id,
         )
 
     def _build_ui_issues(

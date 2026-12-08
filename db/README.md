@@ -1,19 +1,16 @@
 # db/ — MES/MySQL integracija
 
-Opcijski sloj za validacijo receptur neposredno iz MES MySQL baze in
-shranjevanje rezultatov nazaj v bazo. Excel/CLI/GUI/web upload tok deluje
+Opcijski, izključno bralni dostop do receptur v MES MySQL. Poročila ostanejo lokalno. Excel/CLI/GUI/web upload tok deluje
 brez tega sloja nespremenjeno (MySQL driver je lazy import).
 
-Polna dokumentacija: `docs/SQL_integracija_notes.md`.
 
 ## Hitri začetek
 
 ```bash
 pip install -r requirements-db.txt      # mysql-connector-python
 copy .env.example .env                  # vpiši poverilnice (NIKOLI v git)
-python -m validator_oop.db.migrate      # ustvari tabeli za rezultate
 python -m validator_oop --list-recipes
-python -m validator_oop --db-source --recipe-id 123 --db-save-results
+python -m validator_oop --db-source --recipe-id 123 --format text -o porocilo.json
 ```
 
 ## Struktura
@@ -24,9 +21,6 @@ python -m validator_oop --db-source --recipe-id 123 --db-save-results
 | `connection.py` | `ConnectionFactory` – lazy import driverja, retry, context managerji |
 | `mapping.py` | `ColumnMapping` – MES stolpci → validator glave (JSON override) |
 | `sql_loader.py` | `MySQLLoader.load_recipe()` → `LoadedWorkbook` (isti format kot Excel) |
-| `sql_report_writer.py` | `MySQLReportWriter.save()` → `validation_runs` + `validation_findings` |
-| `schema.sql` | Idempotenten DDL za results tabele |
-| `migrate.py` | Ustvari/preveri results tabele (`python -m validator_oop.db.migrate`) |
 | `errors.py` | `DBConnectionError`, `RecipeNotFoundError`, `MappingError`, … |
 
 ## Mapping profil
@@ -73,10 +67,10 @@ seznamom manjkajočih.
 
 ## Varnost
 
+- Uporabi račun z dovoljenjem SELECT samo na potrebnih tabelah. Vsaka aplikacijska poizvedba teče v bralni transakciji.
+
 - Vse poizvedbe so parametrizirane; `recipe_id` se validira kot integer.
 - Imena tabel/stolpcev iz mapping datoteke se preverijo (samo varni identifikatorji).
-- Least privilege: `MES_DB_USER` naj bo read-only, `MES_DB_RESULTS_USER`
-  ločen write user samo za `validation_runs`/`validation_findings`.
 - Poverilnice samo v env / `.env` (v `.gitignore`); gesla se ne logirajo.
 - Opcijski TLS prek `MES_DB_SSL_CA`.
 
@@ -84,6 +78,4 @@ seznamom manjkajočih.
 
 ```bash
 pytest tests/test_db_integration.py tests/test_web_db.py   # brez žive baze (mocki)
-docker compose -f tests/docker-compose.mysql.yml up -d      # opcijska testna baza
-pytest -m mysql                                             # integracijski round-trip
 ```

@@ -155,12 +155,6 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     )
 
     parser.add_argument(
-        "--db-save-results",
-        action="store_true",
-        help="Shrani rezultate validacije v MySQL (tabeli validation_runs/validation_findings)",
-    )
-
-    parser.add_argument(
         "--list-recipes",
         action="store_true",
         help="Izpiši seznam receptur iz MES baze (id, ime, verzija, datum)",
@@ -270,7 +264,6 @@ def run_db_cli(parsed: argparse.Namespace, logger: Any) -> int:
             DBConfig,
             DBError,
             MySQLLoader,
-            MySQLReportWriter,
             load_mapping,
         )
     except ImportError as e:
@@ -313,16 +306,6 @@ def run_db_cli(parsed: argparse.Namespace, logger: Any) -> int:
         loaded = loader.load_recipe(parsed.recipe_id)
         report = validator.validate_loaded(loaded)
         report_dict = report.to_dict()
-
-        # Shrani rezultate nazaj v MySQL, če je zahtevano
-        if parsed.db_save_results:
-            writer = MySQLReportWriter(db_config, logger_=logger)
-            run_id = writer.save(
-                report,
-                recipe_id=parsed.recipe_id,
-                config=config,
-            )
-            print(f"Rezultati shranjeni v MySQL (run_id={run_id}).")
 
         # Izpis / zapis poročila
         if parsed.output:

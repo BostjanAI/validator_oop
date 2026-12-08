@@ -53,10 +53,8 @@ class DBConfig:
         host: MySQL server host (required).
         port: MySQL server port (default 3306).
         database: Database name (required).
-        user: User for reading recipes (recommended: read-only).
+        user: User for reading recipes (read-only).
         password: Password for ``user`` (never logged).
-        results_user: Optional separate user with write access for results.
-        results_password: Password for ``results_user``.
         mapping_file: Optional path to a JSON mapping override file.
         charset: Connection charset (default utf8mb4).
         connect_timeout: Connection timeout in seconds.
@@ -68,8 +66,6 @@ class DBConfig:
     database: str = ""
     user: str = ""
     password: str = field(default="", repr=False)
-    results_user: str = ""
-    results_password: str = field(default="", repr=False)
     mapping_file: Path | None = None
     charset: str = "utf8mb4"
     connect_timeout: int = 10
@@ -103,8 +99,6 @@ class DBConfig:
             database=get("MES_DB_NAME"),
             user=user,
             password=get("MES_DB_PASSWORD"),
-            results_user=get("MES_DB_RESULTS_USER") or user,
-            results_password=get("MES_DB_RESULTS_PASSWORD") or get("MES_DB_PASSWORD"),
             mapping_file=Path(mapping_file) if mapping_file else None,
             charset=get("MES_DB_CHARSET", "utf8mb4") or "utf8mb4",
             connect_timeout=_to_int(get("MES_DB_CONNECT_TIMEOUT", "10"), 10),
@@ -131,22 +125,14 @@ class DBConfig:
                 "(glej .env.example)."
             )
 
-    def connect_kwargs(self, *, for_results: bool = False) -> dict[str, object]:
-        """Build keyword arguments for ``mysql.connector.connect``.
-
-        Args:
-            for_results: Use the (optional) separate write user for results.
-        """
-        user = self.results_user if for_results and self.results_user else self.user
-        password = (
-            self.results_password if for_results and self.results_user else self.password
-        )
+    def connect_kwargs(self) -> dict[str, object]:
+        """Build keyword arguments for the read-only MySQL connection."""
         kwargs: dict[str, object] = {
             "host": self.host,
             "port": self.port,
             "database": self.database,
-            "user": user,
-            "password": password,
+            "user": self.user,
+            "password": self.password,
             "charset": self.charset,
             "connection_timeout": self.connect_timeout,
         }

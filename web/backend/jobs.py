@@ -62,8 +62,6 @@ class Job:
     lock: threading.Lock = field(default_factory=threading.Lock)
     # Faza 2: lastnik joba (prijavljen uporabnik) za zgodovino in dostop
     owner: str = ""
-    # MES/MySQL vir: shrani rezultate v validation_runs/validation_findings
-    save_results: bool = False
 
     @property
     def total_files(self) -> int:
@@ -144,7 +142,6 @@ class JobManager:
         *,
         config: ValidationConfigIn,
         recipe_id: int,
-        save_results: bool = False,
         owner: str = "",
     ) -> str:
         """Ustvari job z virom iz MES MySQL baze (namesto naloženih datotek).
@@ -170,7 +167,6 @@ class JobManager:
             config=config,
             files=job_files,
             owner=owner,
-            save_results=save_results,
         )
         with self._lock:
             self._jobs[job_id] = job
@@ -220,7 +216,6 @@ class JobManager:
                         recipe_id=job_file.recipe_id,
                         config=job.config,
                         output_dir=reports_dir / f"{job_file.index}",
-                        save_results=job.save_results,
                     )
                 else:
                     result = self._service.validate_file(

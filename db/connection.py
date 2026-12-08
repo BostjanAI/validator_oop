@@ -34,7 +34,7 @@ def _import_driver() -> Any:
 class ConnectionFactory:
     """Creates MySQL connections from a :class:`DBConfig`.
 
-    A new connection is opened per operation (recipes are small; pooling is
+    A new read-only transaction is opened per operation (recipes are small; pooling is
     unnecessary for this workload) and always closed via context managers.
     """
 
@@ -46,11 +46,8 @@ class ConnectionFactory:
     def config(self) -> DBConfig:
         return self._config
 
-    def connect(self, *, for_results: bool = False) -> Any:
+    def _connect(self) -> Any:
         """Open a new connection (caller is responsible for closing it).
-
-        Args:
-            for_results: Connect with the (optional) write user for results.
 
         Raises:
             DBDriverMissingError: When mysql-connector-python is not installed.
@@ -58,12 +55,21 @@ class ConnectionFactory:
         """
         driver = _import_driver()
         self._config.validate()
-        kwargs = self._config.connect_kwargs(for_results=for_results)
+        kwargs = self._config.connect_kwargs()
 
         last_exc: Exception | None = None
         for attempt in range(1, _CONNECT_ATTEMPTS + 1):
             try:
-                return driver.connect(**kwargs)
+                conn = driver.connect(**kwargs)
+                try:
+                    conn.start_transaction(readonly=True)
+                except Exception:
+                    try:
+                        conn.close()
+                    except Exception:  # pragma: no cover - defensive close
+                        pass
+                    raise
+                return conn
             except Exception as exc:  # driver-specific errors are not importable lazily
                 last_exc = exc
                 self._logger.warning(
@@ -83,9 +89,9 @@ class ConnectionFactory:
         ) from last_exc
 
     @contextmanager
-    def connection(self, *, for_results: bool = False) -> Iterator[Any]:
+    def _connection(self) -> Iterator[Any]:
         """Context manager yielding an open connection, closed on exit."""
-        conn = self.connect(for_results=for_results)
+        conn = self._connect()
         try:
             yield conn
         finally:
@@ -95,9 +101,9 @@ class ConnectionFactory:
                 pass
 
     @contextmanager
-    def cursor(self, *, dictionary: bool = True, for_results: bool = False) -> Iterator[Any]:
+    def cursor(self, *, dictionary: bool = True) -> Iterator[Any]:
         """Context manager yielding a cursor; connection and cursor are closed on exit."""
-        with self.connection(for_results=for_results) as conn:
+        with self._connection() as conn:
             cur = conn.cursor(dictionary=dictionary)
             try:
                 yield cur

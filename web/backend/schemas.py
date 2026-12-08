@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ValidationConfigIn(BaseModel):
@@ -114,8 +114,6 @@ class FileResult(BaseModel):
     issues: list[Issue]
     reports: list[ReportRef]
     error: str | None = None
-    # MES/MySQL vir: id zapisa v validation_runs, če so bili rezultati shranjeni
-    db_run_id: int | None = None
 
 
 class JobResults(BaseModel):
@@ -246,9 +244,10 @@ class DBRecipeList(BaseModel):
 class DBValidateIn(BaseModel):
     """Zahteva za validacijo recepture neposredno iz MES baze."""
 
+    model_config = ConfigDict(extra="forbid")
+
     recipe_id: int
     config: ValidationConfigIn = Field(default_factory=ValidationConfigIn)
-    save_results: bool = False
 
 
 class SectionCompareOut(BaseModel):

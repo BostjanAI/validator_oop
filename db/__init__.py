@@ -1,13 +1,12 @@
 """MySQL/MES integration layer for Validator OOP.
 
-This package provides an optional SQL data source and results sink for the
+This package provides an optional read-only SQL data source for the
 validation engine:
 
 - ``DBConfig``           – environment-driven connection configuration
 - ``ConnectionFactory``  – lazy-import connection handling (mysql-connector)
 - ``ColumnMapping``      – config-driven MES column -> validator header mapping
 - ``MySQLLoader``        – loads a recipe from MySQL as a ``LoadedWorkbook``
-- ``MySQLReportWriter``  – persists a ``ValidationReport`` back to MySQL
 
 The MySQL driver is an *optional* dependency: importing this package works
 without it, and a clear error is raised only when a connection is attempted.
@@ -25,7 +24,6 @@ from .errors import (
 )
 from .mapping import ColumnMapping, load_mapping
 from .sql_loader import MySQLLoader, RecipeMeta
-from .sql_report_writer import MySQLReportWriter
 
 __all__ = [
     "DBConfig",
@@ -38,5 +36,4 @@ __all__ = [
     "load_mapping",
     "MySQLLoader",
     "RecipeMeta",
-    "MySQLReportWriter",
 ]
