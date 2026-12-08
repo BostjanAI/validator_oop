@@ -1,7 +1,7 @@
 """Config-driven mapping between MES database columns and validator headers.
 
 The real MES schema is not fixed, so nothing is hardcoded: a default profile
-(matching the example in ``docs/SQL_integracija_notes.md``) can be fully
+(matching the example in ``db/README.md``) can be fully
 overridden by a JSON file (env ``MES_DB_MAPPING_FILE`` or CLI ``--db-mapping``)
 without touching code.
 
@@ -47,7 +47,7 @@ from .errors import MappingError
 # ---------------------------------------------------------------------------
 # Default profile
 # TODO(shema): potrditi realna imena tabel/stolpcev z MES adminom.
-# Privzeti profil sledi primeru iz docs/SQL_integracija_notes.md.
+# Privzeti profil sledi primeru iz db/README.md.
 # ---------------------------------------------------------------------------
 
 DEFAULT_COLUMN_MAP: dict[str, str] = {

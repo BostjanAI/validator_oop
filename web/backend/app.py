@@ -628,7 +628,7 @@ def _register_routes(
     # Endpointi so registrirani samo pri MES_WEB_ENABLE_DB=1, sicer so skriti.
 
     if settings.enable_db:
-        _register_db_routes(app, job_manager, auth_manager, current_user, _audit)
+        _register_db_routes(app, job_manager, current_user, _audit)
 
     # ----------------------------------------------------------------- audit
 
@@ -652,7 +652,6 @@ def _register_routes(
 def _register_db_routes(
     app: FastAPI,
     job_manager: JobManager,
-    auth_manager: AuthManager,
     current_user,
     audit,
 ) -> None:
@@ -732,11 +731,6 @@ def _register_db_routes(
         request: Request,
         user: User = Depends(current_user),
     ) -> JSONResponse:
-        # Pisanje rezultatov v MES bazo je občutljivo – ob vklopljenem authu
-        # ga dovolimo samo QA/admin vlogi.
-        if payload.save_results and auth_manager.enabled:
-            _require_role(user, "qa")
-
         try:
             if not _make_loader().recipe_exists(payload.recipe_id):
                 raise HTTPException(
@@ -751,15 +745,13 @@ def _register_db_routes(
         job_id = job_manager.create_db_job(
             config=payload.config,
             recipe_id=payload.recipe_id,
-            save_results=payload.save_results,
             owner=user.username,
         )
         audit(
             request,
             user,
             "validacija_zagnana",
-            f"job={job_id}, vir=MES baza, receptura={payload.recipe_id}, "
-            f"shrani_rezultate={payload.save_results}",
+            f"job={job_id}, vir=MES baza, receptura={payload.recipe_id}",
         )
         return JSONResponse({"job_id": job_id}, status_code=202)
 

@@ -132,6 +132,10 @@ class TestDBEndpoints:
         res = db_client.post("/api/db/validate", json={"recipe_id": 999})
         assert res.status_code == 404
 
+    def test_validate_rejects_mysql_write_option(self, db_client: TestClient) -> None:
+        res = db_client.post("/api/db/validate", json={"recipe_id": 5, "save_results": True})
+        assert res.status_code == 422
+
     def test_validate_runs_through_job_infrastructure(self, db_client: TestClient) -> None:
         res = db_client.post("/api/db/validate", json={"recipe_id": 5})
         assert res.status_code == 202

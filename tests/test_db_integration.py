@@ -1,29 +1,26 @@
 """Tests for the MySQL/MES integration layer (db/ package).
 
-No live MySQL server is required: the loader and report writer are tested
-against mocked connections. An optional real round-trip test runs only when
-``MES_DB_HOST`` is configured (marker ``mysql``, skipped by default).
+No live MySQL server is required; the read-only integration uses mocked connections.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
+from unittest.mock import Mock
 
 import pytest
 
 from validator_oop.core import RuleEngine, ValidatorConfig, ValidatorEngine
 from validator_oop.core.constants import REQUIRED_COLUMNS
-from validator_oop.core.error import Severity, ValidationError
 from validator_oop.core.report import ValidationReport
 from validator_oop.db.config import DBConfig
-from validator_oop.db.errors import MappingError, RecipeNotFoundError
+from validator_oop.db.connection import ConnectionFactory
+from validator_oop.db.errors import DBConnectionError, MappingError, RecipeNotFoundError
 from validator_oop.db.mapping import DEFAULT_COLUMN_MAP, ColumnMapping, load_mapping
 from validator_oop.db.sql_loader import MySQLLoader
-from validator_oop.db.sql_report_writer import MySQLReportWriter
 from validator_oop.excel import ExcelLoader
 from validator_oop.excel.excel_loader import LoadedWorkbook
 from validator_oop.rules import default_registry
@@ -38,15 +35,11 @@ from validator_oop.rules.builtin import register_all
 class FakeCursor:
     """Records executed queries and returns pre-configured rows."""
 
-    def __init__(self, rows: list[dict[str, Any]], lastrowid: int = 42) -> None:
+    def __init__(self, rows: list[dict[str, Any]]) -> None:
         self.rows = rows
         self.executed: list[tuple[str, tuple | None]] = []
-        self.lastrowid = lastrowid
-        self.fail_on: str | None = None
 
     def execute(self, query: str, params: tuple | None = None) -> None:
-        if self.fail_on and self.fail_on in query:
-            raise RuntimeError(f"simulated failure on: {self.fail_on}")
         self.executed.append((query, params))
 
     def fetchall(self) -> list[dict[str, Any]]:
@@ -59,39 +52,15 @@ class FakeCursor:
         pass
 
 
-class FakeConnection:
-    def __init__(self, cursor: FakeCursor) -> None:
-        self._cursor = cursor
-        self.committed = False
-        self.rolled_back = False
-
-    def cursor(self, dictionary: bool = True) -> FakeCursor:
-        return self._cursor
-
-    def commit(self) -> None:
-        self.committed = True
-
-    def rollback(self) -> None:
-        self.rolled_back = True
-
-    def close(self) -> None:
-        pass
-
-
 class FakeConnectionFactory:
     """Drop-in replacement for ConnectionFactory in tests."""
 
     def __init__(self, rows: list[dict[str, Any]] | None = None) -> None:
         self.fake_cursor = FakeCursor(rows or [])
-        self.fake_connection = FakeConnection(self.fake_cursor)
 
     @contextmanager
-    def cursor(self, *, dictionary: bool = True, for_results: bool = False) -> Iterator[FakeCursor]:
+    def cursor(self, *, dictionary: bool = True) -> Iterator[FakeCursor]:
         yield self.fake_cursor
-
-    @contextmanager
-    def connection(self, *, for_results: bool = False) -> Iterator[FakeConnection]:
-        yield self.fake_connection
 
 
 def _db_config() -> DBConfig:
@@ -206,7 +175,7 @@ class TestDBConfig:
         cfg.validate()
         assert cfg.host == "mes.local"
         assert cfg.port == 3307
-        assert cfg.results_user == "reader"  # privzeto = bralni user
+        assert cfg.connect_kwargs()["user"] == "reader"
 
     def test_env_file_fallback(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         for name in ("MES_DB_HOST", "MES_DB_NAME", "MES_DB_USER", "MES_DB_PASSWORD"):
@@ -323,94 +292,6 @@ class TestMySQLLoader:
 
 
 # =============================================================================
-# Unit: MySQLReportWriter (mocked connection)
-# =============================================================================
-
-
-def _sample_report() -> ValidationReport:
-    report = ValidationReport(source_path=Path("mysql_receptura_5"))
-    report.add_error(
-        ValidationError(
-            rule_name="test_rule",
-            message="Testna napaka",
-            code="TEST_CODE",
-            severity=Severity.ERROR,
-            sheet="Receptura",
-            row_index=4,
-            column="Vrednost",
-            payload={"extra": "info"},
-        )
-    )
-    report.add_error(
-        ValidationError(
-            rule_name="warn_rule",
-            message="Opozorilo",
-            code="WARN_CODE",
-            severity=Severity.WARNING,
-            sheet="Receptura",
-        )
-    )
-    return report
-
-
-class TestMySQLReportWriter:
-    def test_save_inserts_run_and_findings_in_transaction(self) -> None:
-        factory = FakeConnectionFactory()
-        writer = MySQLReportWriter(_db_config(), connection_factory=factory)  # type: ignore[arg-type]
-
-        run_id = writer.save(
-            _sample_report(),
-            recipe_id=5,
-            recipe_name="MOD-QA",
-            config=ValidatorConfig(),
-        )
-
-        assert run_id == 42  # lastrowid iz FakeCursor
-        executed = factory.fake_cursor.executed
-        assert len(executed) == 3  # 1x run + 2x finding
-        run_query, run_params = executed[0]
-        assert "INSERT INTO validation_runs" in run_query
-        assert run_params[0] == 5
-        assert run_params[1] == "MOD-QA"
-        assert run_params[2] == 0  # is_valid=False (ima ERROR)
-        assert run_params[3] == 1  # error_count
-        assert run_params[4] == 1  # warning_count
-
-        finding_query, finding_params = executed[1]
-        assert "INSERT INTO validation_findings" in finding_query
-        assert finding_params[0] == 42  # run_id
-        assert finding_params[1] == "Receptura"
-        assert finding_params[2] == 4  # row_index
-        assert finding_params[3] == "Vrednost"
-        assert finding_params[5] == "TEST_CODE"
-        assert json.loads(finding_params[8]) == {"extra": "info"}
-
-        assert factory.fake_connection.committed is True
-        assert factory.fake_connection.rolled_back is False
-
-    def test_save_rolls_back_on_failure(self) -> None:
-        factory = FakeConnectionFactory()
-        factory.fake_cursor.fail_on = "validation_findings"
-        writer = MySQLReportWriter(_db_config(), connection_factory=factory)  # type: ignore[arg-type]
-
-        with pytest.raises(RuntimeError):
-            writer.save(_sample_report(), recipe_id=5)
-
-        assert factory.fake_connection.rolled_back is True
-        assert factory.fake_connection.committed is False
-
-    def test_replace_existing_deletes_previous_runs(self) -> None:
-        factory = FakeConnectionFactory()
-        writer = MySQLReportWriter(_db_config(), connection_factory=factory)  # type: ignore[arg-type]
-
-        writer.save(_sample_report(), recipe_id=5, replace_existing=True)
-
-        first_query, first_params = factory.fake_cursor.executed[0]
-        assert "DELETE FROM validation_runs" in first_query
-        assert first_params == (5,)
-
-
-# =============================================================================
 # Equivalence: Excel source vs SQL source -> identical errors
 # =============================================================================
 
@@ -487,31 +368,65 @@ class TestExcelSqlEquivalence:
         assert _normalize(excel_report) == _normalize(sql_report)
 
 
-# =============================================================================
-# Optional: live MySQL round-trip (requires configured test database)
-# =============================================================================
+def test_mysql_connection_starts_read_only_before_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    driver = Mock()
+    monkeypatch.setattr("validator_oop.db.connection._import_driver", lambda: driver)
+    conn = driver.connect.return_value
+
+    assert ConnectionFactory(_db_config()).ping()
+    assert [c[0] for c in conn.mock_calls] == [
+        "start_transaction", "cursor", "cursor().execute", "cursor().fetchone",
+        "cursor().close", "close",
+    ]
+    conn.start_transaction.assert_called_once_with(readonly=True)
+    conn.cursor.return_value.execute.assert_called_once_with("SELECT 1")
 
 
-@pytest.mark.mysql
-@pytest.mark.skipif(
-    not os.environ.get("MES_DB_HOST"),
-    reason="MES_DB_HOST ni nastavljen – integracijski test z živo bazo preskočen",
-)
-class TestLiveMySQL:
-    def test_round_trip(self) -> None:
-        """Real DB round-trip: migrate -> save report -> verify tables exist.
+def test_read_only_setup_failure_does_not_run_queries(monkeypatch: pytest.MonkeyPatch) -> None:
+    driver = Mock()
+    monkeypatch.setattr("validator_oop.db.connection._import_driver", lambda: driver)
+    monkeypatch.setattr("validator_oop.db.connection.time.sleep", lambda _: None)
+    conn = driver.connect.return_value
+    conn.start_transaction.side_effect = RuntimeError("read-only not supported")
 
-        Requires a test MySQL (see tests/docker-compose.mysql.yml) and
-        MES_DB_* env variables pointing to it.
-        """
-        from validator_oop.db.connection import ConnectionFactory
-        from validator_oop.db.migrate import ensure_results_tables, verify_results_tables
+    with pytest.raises(DBConnectionError):
+        with ConnectionFactory(_db_config()).cursor():
+            pytest.fail("No cursor should be available on a non-read-only connection")
+    conn.cursor.assert_not_called()
+    assert conn.close.call_count == driver.connect.call_count
 
-        config = DBConfig.from_env()
-        factory = ConnectionFactory(config)
-        ensure_results_tables(factory)
-        assert verify_results_tables(factory) == []
 
-        writer = MySQLReportWriter(config)
-        run_id = writer.save(_sample_report(), recipe_id=1, recipe_name="test")
-        assert run_id > 0
+def test_cli_rejects_removed_mysql_write_flag() -> None:
+    from validator_oop.main import parse_args
+
+    with pytest.raises(SystemExit) as exc:
+        parse_args(["--db-source", "--recipe-id", "123", "--db-save-results"])
+    assert exc.value.code == 2
+
+
+def test_cli_validates_one_recipe_and_writes_only_local_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from validator_oop.main import parse_args, run_db_cli
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MES_DB_HOST", "testhost")
+    monkeypatch.setenv("MES_DB_NAME", "testdb")
+    monkeypatch.setenv("MES_DB_USER", "testuser")
+    cursor = FakeCursor([_mes_row(1)])
+    conn = Mock()
+    conn.cursor.return_value = cursor
+    driver = Mock()
+    driver.connect.return_value = conn
+    monkeypatch.setattr("validator_oop.db.connection._import_driver", lambda: driver)
+
+    output = tmp_path / "report.json"
+    args = parse_args(["--db-source", "--recipe-id", "123", "--format", "text", "-o", str(output)])
+    assert run_db_cli(args, Mock()) in (0, 1)
+    assert json.loads(output.read_text(encoding="utf-8"))["source_path"] == "mysql_receptura_123"
+    assert len(cursor.executed) == 1
+    query, params = cursor.executed[0]
+    assert query.startswith("SELECT ")
+    assert params == (123,)
+    conn.start_transaction.assert_called_once_with(readonly=True)
+    conn.commit.assert_not_called()

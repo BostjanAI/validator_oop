@@ -1,5 +1,5 @@
 # MES/MySQL integracija - opcijske odvisnosti
-# Namesti SAMO, če validator bere/piše v MES MySQL bazo:
+# Namesti SAMO, če validator bere v MES MySQL bazo:
 #   pip install -r requirements-db.txt
 #
 # Osnovna (desktop/Excel) namestitev teh paketov NE potrebuje.

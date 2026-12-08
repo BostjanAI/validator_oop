@@ -1,5 +1,9 @@
 # Changelog
 
+## Neizdano
+
+- IPO MySQL je samo bralni vir. Odstranjeni so zapis rezultatov, migracije in povezava z računom za pisanje.
+
 Vse pomembne spremembe projekta Validator OOP so dokumentirane v tej datoteki.
 
 Format temelji na [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
