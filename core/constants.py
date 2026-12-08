@@ -434,7 +434,7 @@ CODE_TRANSLATIONS: Dict[str, str] = {
     "CTRL_INTERVAL_TARGET_P2": "Param2 ne sledi zgornji meji iz navodila",
     "CTRL_INTERVAL_TARGET_P1_MAX": "Param1 je nad dovoljeno spodnjo mejo",
     "CTRL_INTERVAL_TARGET_P2_MIN": "Param2 je pod zahtevano zgornjo mejo",
-    "CTRL_INTERVAL_REQUIRED": "Manjka kontrola 'kontrolaInterval' ali 'kontrolarazlika'",
+    "CTRL_INTERVAL_REQUIRED": "Manjka kontrola 'kontrolaInterval', 'kontrolarazlika' ali 'kontrolamase'",
     # --- Control: time (casa) ---
     "CTRL_CASA_MIN": "Kontrola časa brez minimalne vrednosti",
     "CTRL_CASA_MIN_NOT_NUMBER": "Minimalna vrednost časa ni številčna",

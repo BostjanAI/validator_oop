@@ -2355,10 +2355,13 @@ class DatumCasKonecKontrolaCasaRequiredRule(RowRule):
 
 @register
 class NavodiloIntervalKontrolaIntervalRequiredRule(RowRule):
-    """Require kontrolaInterval or kontrolarazlika when Navodilo contains numeric intervals (≥, range, ±)."""
+    """Require an interval, difference, or mass control for numeric intervals in Navodilo."""
 
     name = "navodilo_interval_kontrolainterval_required_rule"
-    description = "Če Navodilo vsebuje številčni interval (≥, razpon, ±), je obvezna kontrola 'kontrolaInterval' ali 'kontrolarazlika'."
+    description = (
+        "Pri številčnem intervalu v Navodilu (≥, razpon, ±) je obvezna ena od kontrol "
+        "'kontrolaInterval', 'kontrolarazlika' ali 'kontrolamase'."
+    )
 
     def evaluate(self, row: Mapping[str, object], context: RuleContext) -> Iterable:
         shared = context.shared
@@ -2388,12 +2391,13 @@ class NavodiloIntervalKontrolaIntervalRequiredRule(RowRule):
             return []
 
         controls = _get_present_controls(row, shared)
-        if _get_interval_controls(controls) or _has_control(controls, "kontrolarazlika"):
+        if any(ctrl.name_ns in (*INTERVAL_CONTROL_NAMES, "kontrolarazlika", "kontrolamase") for ctrl in controls):
             return []
 
         return [
             self.build_error(
-                "Navodilo vsebuje številčni interval, vendar manjka kontrola 'kontrolaInterval' ali 'kontrolarazlika'.",
+                "Navodilo vsebuje številčni interval. Dodajte eno od kontrol "
+                "'kontrolaInterval', 'kontrolarazlika' ali 'kontrolamase'.",
                 context=context,
                 column="(Kontrole)",
                 code="CTRL_INTERVAL_REQUIRED",
